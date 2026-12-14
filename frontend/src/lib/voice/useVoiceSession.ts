@@ -543,7 +543,20 @@ export function useVoiceSession(onAction: PageActionRunner) {
       // conversation had started; nothing useful to do twice.
     };
     socket.onclose = () => {
-      if (socketRef.current === socket) stop();
+      if (socketRef.current !== socket) return;
+      // The server hung up — usually right after saying goodbye. Stop the mic
+      // now, but let any audio still queued finish before tearing down.
+      micRef.current?.close();
+      micRef.current = null;
+      const playback = playbackRef.current;
+      if (!playback?.isBusy()) {
+        stop();
+        return;
+      }
+      void playback.drain().then(() => {
+        // Skip if the visitor already pressed stop while it drained.
+        if (socketRef.current === socket) stop();
+      });
     };
 
     try {

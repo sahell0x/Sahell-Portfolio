@@ -21,6 +21,20 @@ from .config import settings
 from .prompt import build_system_prompt
 from .tools import build_api_tools
 
+# Becomes the `end_call` tool's description ("Criteria for when to end: ...").
+# Strict on purpose: "thanks" or "okay" mid-conversation must never hang up.
+END_CALL_CRITERIA = (
+    "Call this ONLY when the visitor clearly wants to finish the conversation: "
+    "they say goodbye in any language or phrasing (bye, bye-bye, goodbye, see "
+    "you, take care, good night, alvida, chalo bye, ok bye, phir milte hain, "
+    "talk later), or say they're done ('that's all', 'I'm done', 'nothing else', "
+    "'you can end the call', 'hang up', 'I have to go'). A plain 'thanks', "
+    "'okay' or 'cool' with no sign of leaving is NOT a goodbye — keep talking. "
+    "If they said goodbye but also asked something in the same breath, answer "
+    "first and end only once they confirm. In the same response, first say one "
+    "short warm goodbye sentence in their language, then call this tool."
+)
+
 # Matches vox.constants.PREPROCESS_DIR, resolved relative to the process CWD
 # the same way Vox resolves it.
 PREPROCESS_DIR = "agent_data"
@@ -117,7 +131,18 @@ def build_agent_config() -> dict[str, Any]:
         "check_if_user_online": True,
         "trigger_user_online_message_after": 15,
         "check_user_online_message": "Are you still there?",
-        "hangup_after_LLMCall": False,
+        # Goodbye handling. With end_call_tool_mode "primary", Vox gives the LLM
+        # its built-in `end_call` tool and skips the separate per-turn
+        # "should we hang up?" LLM check (hangup_after_LLMCall must still be
+        # True and the cancellation prompt set, or the tool isn't injected).
+        # On end_call Vox locks out barge-in, lets the goodbye stream to TTS,
+        # waits for the browser's mark acks — i.e. until it has actually
+        # played — and only then closes the call.
+        "hangup_after_LLMCall": True,
+        "end_call_tool_mode": "primary",
+        "call_cancellation_prompt": END_CALL_CRITERIA,
+        # No canned hangup line: the agent's own goodbye is the last thing said.
+        "call_hangup_message": None,
         "voicemail": False,
         "dtmf_enabled": False,
     }

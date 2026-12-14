@@ -207,6 +207,24 @@ export class Playback {
     return this.nextTime > this.context.currentTime;
   }
 
+  /**
+   * Resolve once everything scheduled has played, or after `maxMs`.
+   *
+   * Used when the server ends the call after a goodbye: the engine waits for
+   * marks before closing, but the final chunk's mark can still be outstanding
+   * when the socket drops, so tearing down at once would clip the last words.
+   */
+  drain(maxMs = 8000): Promise<void> {
+    const deadline = performance.now() + maxMs;
+    return new Promise((resolve) => {
+      const tick = () => {
+        if (!this.isBusy() || performance.now() >= deadline) resolve();
+        else window.setTimeout(tick, 100);
+      };
+      tick();
+    });
+  }
+
   /** Autoplay needs a user gesture; the visitor's click on "start" is ours. */
   async resume(): Promise<void> {
     if (this.context.state !== "running") {
